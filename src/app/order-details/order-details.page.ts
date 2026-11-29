@@ -30,7 +30,8 @@ import {
   checkboxOutline,
   navigateOutline,
   refreshOutline,
-  chevronForwardOutline
+  chevronForwardOutline,
+  scaleOutline
 } from 'ionicons/icons';
 import { SalesService, OrderTrackingItem, OrderTrackingStep } from '../services/sales.service';
 import { GdnService } from '../services/gdn.service';
@@ -84,6 +85,8 @@ export interface Order {
   distributorId?: number;
   orderDate: string;
   totalAmount: number;
+  totalWeightKg?: number;
+  estimatedDispatchDate?: string;
   deliveryBy?: string;
   steps: OrderStep[];
   expanded?: boolean;
@@ -174,6 +177,7 @@ export class OrderDetailsPage implements OnInit {
       'navigate-outline': navigateOutline,
       'refresh-outline': refreshOutline,
       'chevron-forward-outline': chevronForwardOutline,
+      'scale-outline': scaleOutline,
     });
   }
 
@@ -277,10 +281,34 @@ export class OrderDetailsPage implements OnInit {
       distributorId: item.distributorId,
       orderDate: item.orderDate,
       totalAmount: item.totalAmount,
+      totalWeightKg: item.totalWeightKg || undefined,
+      estimatedDispatchDate: this.getEstimatedDispatchDate(mappedSteps),
       deliveryBy: orderPlacedStep?.deliveryBy || item.deliveryBy || undefined,
       expanded: false,
       steps: mappedSteps,
     };
+  }
+
+  /**
+   * Estimated dispatch = the day PI Update approved the order for dispatch + 3 days.
+   * That approval completes the "Approved from Accounts" step and dates it.
+   * No estimate before the approval, or for a cancelled order.
+   */
+  private getEstimatedDispatchDate(steps: OrderStep[]): string | undefined {
+    if (steps.some(s => s.status === 'cancelled')) return undefined;
+    const approval = steps.find(s => s.label === 'Approved from Accounts' && s.status === 'completed');
+    if (!approval?.date) return undefined;
+
+    // Calendar days on a yyyy-MM-dd date, kept in UTC so the timezone can't shift the day
+    const [year, month, day] = approval.date.split('-').map(Number);
+    return new Date(Date.UTC(year, month - 1, day + 3)).toISOString().slice(0, 10);
+  }
+
+  /** Under 1,000 KG is shown in KG, otherwise in MT. */
+  formatVolume(weightKg: number): string {
+    const inTonnes = weightKg >= 1000;
+    const value = inTonnes ? weightKg / 1000 : weightKg;
+    return `${value.toLocaleString('en-IN', { maximumFractionDigits: 3 })} ${inTonnes ? 'MT' : 'KG'}`;
   }
 
   /**

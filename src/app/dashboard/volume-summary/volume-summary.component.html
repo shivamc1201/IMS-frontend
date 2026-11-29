@@ -1,0 +1,82 @@
+<div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden mb-5">
+  <!-- Header + view switch -->
+  <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2">
+      <div class="w-7 h-7 bg-emerald-50 rounded-lg flex items-center justify-center">
+        <ion-icon name="scale-outline" class="text-emerald-600 text-sm"></ion-icon>
+      </div>
+      <div>
+        <h2 class="text-sm font-bold text-slate-800">Volume Summary</h2>
+        <p class="text-slate-400 text-[0.6rem]">Dispatched volume in Metric Tons (MT)</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1 bg-slate-100 rounded-lg p-1" role="group" aria-label="Volume period">
+      <button *ngFor="let v of views" type="button" (click)="selectView(v.key)" [attr.aria-pressed]="view === v.key"
+              class="px-3 py-1 rounded-md text-xs font-semibold transition-colors"
+              [ngClass]="view === v.key ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500'">{{ v.label }}</button>
+    </div>
+  </div>
+
+  <div class="p-4">
+    <div *ngIf="isLoading" class="h-40 rounded-lg bg-slate-50 animate-pulse"></div>
+
+    <div *ngIf="failed" class="py-8 text-center text-sm text-slate-500">
+      Could not load the volume summary.
+      <button type="button" class="ml-2 text-teal-700 font-semibold underline" (click)="load()">Retry</button>
+    </div>
+
+    <ng-container *ngIf="!isLoading && !failed && summary">
+      <!-- Headline figures -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+        <div *ngFor="let h of headlines" class="vs-headline rounded-lg border border-slate-100 bg-slate-50 px-4 py-3">
+          <p class="text-slate-400 text-[0.65rem] font-bold uppercase tracking-wider mb-0.5">{{ h.label }}</p>
+          <p class="text-xl font-bold text-slate-800 leading-tight">{{ tons(h.period.volumeTons) }} <span class="text-sm font-semibold text-slate-500">MT</span></p>
+          <p class="text-slate-400 text-[0.65rem]">{{ h.period.dispatches }} {{ h.period.dispatches === 1 ? 'dispatch' : 'dispatches' }}</p>
+        </div>
+      </div>
+
+      <p class="text-slate-500 text-xs font-semibold mb-1">{{ caption }}</p>
+
+      <!-- Chart -->
+      <apx-chart *ngIf="chart"
+        [series]="chart.series" [chart]="chart.chart" [colors]="chart.colors" [plotOptions]="chart.plotOptions"
+        [dataLabels]="chart.dataLabels" [grid]="chart.grid" [xaxis]="chart.xaxis" [yaxis]="chart.yaxis"
+        [tooltip]="chart.tooltip"></apx-chart>
+
+      <!-- Table -->
+      <div class="vs-table mt-2 max-h-[28rem] overflow-y-auto rounded-lg border border-slate-100">
+        <table class="w-full text-xs">
+          <thead class="sticky top-0 bg-slate-50 text-slate-500 uppercase text-[0.6rem] tracking-wider">
+            <tr>
+              <th class="text-left font-bold px-3 py-2">{{ view === 'daily' ? 'Date' : view === 'monthly' ? 'Month' : 'Financial Year' }}</th>
+              <th class="text-right font-bold px-3 py-2">Dispatches</th>
+              <th class="text-right font-bold px-3 py-2">Volume (MT)</th>
+            </tr>
+          </thead>
+          <tbody class="text-slate-700 tabular-nums">
+            <tr *ngFor="let row of tableRows" class="border-t border-slate-100">
+              <td class="px-3 py-2">{{ row.label }}</td>
+              <td class="px-3 py-2 text-right">{{ row.period.dispatches }}</td>
+              <td class="px-3 py-2 text-right font-semibold">{{ tons(row.period.volumeTons) }}</td>
+            </tr>
+            <tr *ngIf="!tableRows.length" class="border-t border-slate-100">
+              <td colspan="3" class="px-3 py-4 text-center text-slate-400">No dispatches in this period.</td>
+            </tr>
+          </tbody>
+          <tfoot *ngIf="total && tableRows.length" class="sticky bottom-0 bg-slate-50 text-slate-800 font-bold tabular-nums">
+            <tr class="border-t border-slate-200">
+              <td class="px-3 py-2">{{ view === 'yearly' ? 'All years' : 'Total' }}</td>
+              <td class="px-3 py-2 text-right">{{ total.dispatches }}</td>
+              <td class="px-3 py-2 text-right">{{ tons(total.volumeTons) }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <p *ngIf="total && total.bagsWithoutWeight" class="mt-2 text-[0.7rem] text-amber-700">
+        <ion-icon name="alert-circle-outline" class="align-middle"></ion-icon>
+        Not included: {{ total.bagsWithoutWeight }} dispatched {{ total.bagsWithoutWeight === 1 ? 'bag has' : 'bags have' }} no known weight. Set the weight on the product.
+      </p>
+    </ng-container>
+  </div>
+</div>

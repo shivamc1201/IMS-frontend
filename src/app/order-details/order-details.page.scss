@@ -398,8 +398,8 @@ $radius-lg: 24px;
 
 // ---------- Info Bar ----------
 .order-info-bar {
-  display: grid;
-  grid-template-columns: auto auto 1fr;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
@@ -435,7 +435,7 @@ $radius-lg: 24px;
   display: flex;
   align-items: center;
   gap: 6px;
-  justify-self: end;
+  flex-basis: 100%; // progress bar stays on its own line below the details
 }
 
 .mini-progress-bar {

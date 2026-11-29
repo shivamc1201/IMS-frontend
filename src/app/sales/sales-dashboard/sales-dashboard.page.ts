@@ -10,6 +10,7 @@ import { PaymentService, PaymentRequest, PaymentResponse } from './payment.servi
 import { DistributorService, Distributor } from './distributor.service';
 import { Auth } from '../../services/auth';
 import { LegalDocsModalComponent } from '../../components/legal-docs-modal/legal-docs-modal.component';
+import { CompanyPaymentDetailsComponent } from '../../shared/company-payment-details/company-payment-details.component';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { HapticService } from '../../services/haptic.service';
@@ -81,7 +82,8 @@ interface PerformanceSummary {
     HttpClientModule,
     IonicModule,
     RouterModule,
-    LegalDocsModalComponent
+    LegalDocsModalComponent,
+    CompanyPaymentDetailsComponent
   ],
   templateUrl: './sales-dashboard.page.html',
   styleUrls: ['./sales-dashboard.page.scss']

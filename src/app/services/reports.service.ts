@@ -11,6 +11,15 @@ import { Auth } from './auth';
 
 type QueryValue = string | number | undefined | null;
 
+export type DistributorDocumentType = 'PI' | 'GDN' | 'INVOICE';
+
+export interface DistributorDocument {
+  orderId: number;
+  documentNumber: string;
+  documentDate: string;
+  amount: number | null;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -144,16 +153,36 @@ export class ReportsService {
   }
 
   // ── Dispatch (Register / Pending Dispatch / Delivery Confirmation tabs) ─
+  // The dispatch endpoints read startDate/endDate (anything else is ignored and the backend returns only
+  // the last month). The large page size keeps the tabs and their exports from being silently cut short.
+  private dispatchParams(params: { dateFrom?: string; dateTo?: string; page?: number; size?: number }): Record<string, QueryValue> {
+    const { dateFrom, dateTo, ...paging } = params;
+    return { page: 0, size: 10000, ...paging, startDate: dateFrom, endDate: dateTo };
+  }
+
   getDispatchRegister(params: { dateFrom?: string; dateTo?: string; page?: number; size?: number } = {}): Observable<any[]> {
-    return this.getList('/dispatch/register', { page: 0, size: 200, ...params });
+    return this.getList('/dispatch/register', this.dispatchParams(params));
   }
 
   getDispatchPending(params: { dateFrom?: string; dateTo?: string; page?: number; size?: number } = {}): Observable<any[]> {
-    return this.getList('/dispatch/pending', { page: 0, size: 200, ...params });
+    // This endpoint takes no dates; the page filters pending rows by date itself.
+    return this.getList('/dispatch/pending', this.dispatchParams(params));
   }
 
   getDeliveryConfirmation(params: { dateFrom?: string; dateTo?: string; page?: number; size?: number } = {}): Observable<any[]> {
-    return this.getList('/dispatch/delivery-confirmation', { page: 0, size: 200, ...params });
+    return this.getList('/dispatch/delivery-confirmation', this.dispatchParams(params));
+  }
+
+  // One distributor's downloadable PI / GDN / Invoice documents. Errors are not swallowed here,
+  // so that a failed request is never shown as "no documents".
+  getDistributorDocuments(params: {
+    type: DistributorDocumentType; distributorId: number; dateFrom?: string; dateTo?: string;
+  }): Observable<DistributorDocument[]> {
+    const { type, distributorId, dateFrom, dateTo } = params;
+    return this.http.get<DistributorDocument[]>(`${this.reportsUrl}/dispatch/documents`, {
+      headers: this.getAuthHeaders(),
+      params: this.buildParams({ type, distributorId, startDate: dateFrom, endDate: dateTo }),
+    });
   }
 
   // ── MIS Dashboard ────────────────────────────────────────────────────────
