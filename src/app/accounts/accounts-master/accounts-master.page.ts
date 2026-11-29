@@ -371,7 +371,8 @@ export class AccountsMasterPage implements OnInit {
   loadPaymentHistory(distributorId: number) {
     this.ledgerService.getPaymentHistory(distributorId).subscribe({
       next: (response: ApiResponse<any>) => {
-        if (this.selectedAccount) {
+        // ignore a late reply for an account that is no longer selected
+        if (this.selectedAccount?.distributorId === distributorId) {
           const responseData = response?.data || {};
           // Response shape: { closingBalance, totalCredits, totalDebits, netBalance, distributorId, paymentHistory[] }
           const payments = Array.isArray(responseData.paymentHistory)
@@ -401,6 +402,24 @@ export class AccountsMasterPage implements OnInit {
         // Keep using existing transactions if API fails
       }
     });
+    // Ledger and credit balance change together, so always reload both
+    this.refreshCreditBalance(distributorId);
+  }
+
+  private reloadSelectedAccount() {
+    const distributorId = this.selectedAccount?.distributorId;
+    if (distributorId) this.loadPaymentHistory(distributorId);
+  }
+
+  /**
+   * What the distributor can still order: their own ledger money plus the remaining credit,
+   * the same rule order approval uses. A negative ledger counts as zero because it is already
+   * deducted from the credit balance. Not affected by the table filters; null until loaded.
+   */
+  get availableToOrder(): number | null {
+    const ledger = this.apiTotals?.netBalance;
+    if (!this.selectedAccount || ledger === undefined) return null;
+    return Math.max(ledger, 0) + (this.selectedAccount.distributorCreditBalance || 0);
   }
 
   private refreshCreditBalance(distributorId: number) {
@@ -1038,6 +1057,8 @@ export class AccountsMasterPage implements OnInit {
           this.resetForm();
           // Go to the last page to see the new transaction
           this.currentPage = this.totalPages;
+          // Replace the temporary row and balances with what the server saved
+          this.reloadSelectedAccount();
         } else {
           this.showToast(response?.message || 'Failed to update balance', 'danger');
         }
@@ -1148,6 +1169,7 @@ export class AccountsMasterPage implements OnInit {
         this.showToast(response?.message || 'Payment approved successfully', 'success');
         // Remove approved payment from list
         this.pendingPayments = this.pendingPayments.filter(p => p.id !== payment.id);
+        this.reloadSelectedAccount();
       },
       error: (error: any) => {
         console.error('❌ Error approving payment:', error);
@@ -1175,6 +1197,7 @@ export class AccountsMasterPage implements OnInit {
     let failed = 0;
     const report = () => {
       if (approved + failed < toApprove.length) return;
+      if (approved > 0) this.reloadSelectedAccount();
       if (failed === 0) {
         this.showToast(`All ${approved} payments approved successfully`, 'success');
         this.isPendingPaymentsModalOpen = false;
@@ -1364,13 +1387,8 @@ export class AccountsMasterPage implements OnInit {
     this.ledgerService.addCredit(this.selectedAccount.distributorId, amount).subscribe({
       next: (response: any) => {
         if (response?.status !== 'error') {
-          if (this.selectedAccount) {
-            const newLimit = (this.selectedAccount.distributorCreditAmount ?? 0) + amount;
-            this.selectedAccount.distributorCreditAmount = newLimit;
-            // Sync the distributor list entry too
-            const dist = this.distributors.find(d => d.id === this.selectedAccount!.distributorId);
-            if (dist) dist.creditLimit = newLimit;
-          }
+          // Adds to the credit balance (never the limit), so reload what the server saved
+          this.reloadSelectedAccount();
           this.showToast(response?.message || `Credit of ₹${amount.toLocaleString('en-IN')} added successfully`, 'success');
           this.isAddCreditModalOpen = false;
           this.addCreditAmount = '';
@@ -1508,10 +1526,8 @@ export class AccountsMasterPage implements OnInit {
         this.isJVModalOpen = false;
         this.resetJVForm();
         this.isSubmittingJV = false;
-        // Reload payment history for the same distributor
+        // Reload payment history and credit balance for the same distributor
         this.loadPaymentHistory(distributorId!);
-        // A JV credit can restore the credit balance
-        this.refreshCreditBalance(distributorId!);
       },
       error: (error) => {
         console.error('❌ Create JV Error:', error);

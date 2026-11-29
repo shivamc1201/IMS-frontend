@@ -279,13 +279,9 @@
               <ion-icon name="swap-vertical-outline" class="text-2xl"></ion-icon>
             </div>
           </div>
-          <h3 class="text-violet-500 text-xs font-bold uppercase mb-1 tracking-wider">Net Balance</h3>
-          <p class="stat-value-acc text-2xl font-bold text-slate-800">{{ formatCurrency(summary.netBalance) }}</p>
-          <p class="text-xs text-slate-400 mt-1 flex items-center gap-1">
-            <ion-icon *ngIf="summary.netBalance > 0" name="trending-up-outline" class="text-emerald-500"></ion-icon>
-            <ion-icon *ngIf="summary.netBalance < 0" name="trending-down-outline" class="text-red-500"></ion-icon>
-            Credits minus debits
-          </p>
+          <h3 class="text-violet-500 text-xs font-bold uppercase mb-1 tracking-wider">Available to Order</h3>
+          <p class="stat-value-acc text-2xl font-bold text-slate-800">{{ availableToOrder === null ? '—' : formatCurrency(availableToOrder) }}</p>
+          <p class="text-xs text-slate-400 mt-1">Ledger money + credit balance</p>
         </div>
 
         <div
