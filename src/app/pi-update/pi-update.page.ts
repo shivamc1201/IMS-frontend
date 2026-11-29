@@ -55,9 +55,14 @@ export class PiUpdatePage implements OnInit, ViewWillEnter {
   isLoadingBalance = false;
   balanceLoadFailed = false;
 
-  /** Ledger + credit — what the order can be paid from. */
+  /** A negative ledger is credit already used (the credit balance is reduced by it), so it counts as zero. */
+  get usableLedgerBalance(): number {
+    return Math.max(0, this.selectedLedgerBalance);
+  }
+
+  /** Ledger money + credit — what the order can be paid from. Same rule as the server's order approval. */
   get combinedBalance(): number {
-    return this.selectedLedgerBalance + this.selectedCreditBalance;
+    return this.usableLedgerBalance + this.selectedCreditBalance;
   }
 
   /** How much the order exceeds the combined balance (0 when covered). */
