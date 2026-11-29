@@ -173,7 +173,16 @@
                  [style.color]="order.deliveryBy === 'Company' ? '#10b981' : '#3b82f6'">
               <ion-icon [name]="order.deliveryBy === 'Company' ? 'business-outline' : 'car-outline'"></ion-icon>
               <span>{{ order.deliveryBy }}</span>
-            </div>            <div class="info-item progress-info">
+            </div>
+            <div *ngIf="order.totalWeightKg" class="info-item">
+              <ion-icon name="scale-outline"></ion-icon>
+              <span class="amount">{{ formatVolume(order.totalWeightKg) }}</span>
+            </div>
+            <div *ngIf="order.estimatedDispatchDate" class="info-item">
+              <ion-icon name="car-outline"></ion-icon>
+              <span>Est. Dispatch: <span class="amount">{{ order.estimatedDispatchDate }}</span></span>
+            </div>
+            <div class="info-item progress-info">
               <div class="mini-progress-bar">
                 <div class="mini-progress-fill" [style.width.%]="getProgressPercentage(order)"
                      [attr.data-status]="getOrderStatus(order)"></div>

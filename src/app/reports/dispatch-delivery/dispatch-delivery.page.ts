@@ -2,11 +2,15 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonicModule } from '@ionic/angular';
-import { forkJoin } from 'rxjs';
+import { forkJoin, Subscription, firstValueFrom } from 'rxjs';
+import { DistributorDto, DistributorService } from '../../services/distributor.service';
+import { GdnService } from '../../services/gdn.service';
+import { InvoiceService } from '../../services/invoice.service';
+import { SearchableSelectComponent } from '../../shared/searchable-select/searchable-select.component';
 import { DownloadService } from '../../services/download.service';
 import { Toast } from '../../services/toast';
 import { HapticService } from '../../services/haptic.service';
-import { ReportsService } from '../../services/reports.service';
+import { ReportsService, DistributorDocument, DistributorDocumentType } from '../../services/reports.service';
 import { ReportHeroComponent } from '../report-hero/report-hero.component';
 import { DateGroupedTableComponent, DateSummaryColumn } from '../date-grouped-table/date-grouped-table.component';
 import {
@@ -16,6 +20,7 @@ import {
 } from '../report-shared';
 
 type ReportType = 'register' | 'pending' | 'confirmation';
+type TabType = ReportType | 'download';
 type DispatchStatus = 'Pending' | 'In-Transit' | 'Delivered';
 type StatusFilter = 'all' | DispatchStatus;
 
@@ -112,7 +117,7 @@ function mapDeliveryConfirmationRow(raw: any): DeliveryConfirmationRow {
   templateUrl: './dispatch-delivery.page.html',
   styleUrls: ['./dispatch-delivery.page.scss'],
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule, ReportHeroComponent, DateGroupedTableComponent],
+  imports: [CommonModule, FormsModule, IonicModule, ReportHeroComponent, DateGroupedTableComponent, SearchableSelectComponent],
 })
 export class DispatchDeliveryReportPage implements OnInit {
 
@@ -120,11 +125,32 @@ export class DispatchDeliveryReportPage implements OnInit {
   private toast = inject(Toast);
   private haptic = inject(HapticService);
   private reportsService = inject(ReportsService);
+  private distributorService = inject(DistributorService);
+  private invoiceService = inject(InvoiceService);
+  private gdnService = inject(GdnService);
 
   filters: Filters = this.buildDefaultFilters();
   isLoading = false;
   lastUpdated: Date | null = null;
-  activeType: ReportType = 'register';
+  activeType: TabType = 'register';
+
+  // ── Download Reports tab: document type, then distributor, then that distributor's documents ──
+  readonly documentTypeOptions: { value: DistributorDocumentType; label: string }[] = [
+    { value: 'PI', label: 'PI (Proforma Invoice)' },
+    { value: 'GDN', label: 'GDN' },
+    { value: 'INVOICE', label: 'Invoice' },
+  ];
+  documentType: DistributorDocumentType | '' = '';
+  documentDistributorId: number | '' = '';
+  distributorOptions: { id: number; label: string }[] = [];
+  isLoadingDistributors = false;
+  documents: DistributorDocument[] = [];
+  isLoadingDocuments = false;
+  documentsFailed = false;
+  downloadingDocument: DistributorDocument | null = null;
+  private documentsRequest?: Subscription;
+  // The filters last applied (the inputs can change before Apply is pressed)
+  appliedFilters: Filters = this.filters;
 
   dispatchRegisterRows: DispatchRegisterRow[] = [];
   pendingDispatchRows: PendingDispatchRow[] = [];
@@ -167,13 +193,16 @@ export class DispatchDeliveryReportPage implements OnInit {
     this.haptic.selectionChanged();
     this.isLoading = true;
 
-    const dateParams = { dateFrom: this.filters.dateFrom, dateTo: this.filters.dateTo };
+    const requested = { ...this.filters };
+    const dateParams = { dateFrom: requested.dateFrom, dateTo: requested.dateTo };
     forkJoin({
       register: this.reportsService.getDispatchRegister(dateParams),
       pending: this.reportsService.getDispatchPending(dateParams),
       confirmation: this.reportsService.getDeliveryConfirmation(dateParams),
     }).subscribe(({ register, pending, confirmation }) => {
-      const { dateFrom, dateTo, status } = this.filters;
+      const { dateFrom, dateTo, status } = requested;
+      this.appliedFilters = requested;
+      this.loadDocuments();
       this.dispatchRegisterRows = filterByField(filterByDateRange(register.map(mapDispatchRegisterRow), dateFrom, dateTo, r => r.gdnDate), status, r => r.status)
         .sort((a, b) => b.gdnDate.localeCompare(a.gdnDate));
       this.pendingDispatchRows = filterByDateRange(pending.map(mapPendingDispatchRow), dateFrom, dateTo, r => r.gdnDate);
@@ -183,9 +212,87 @@ export class DispatchDeliveryReportPage implements OnInit {
     });
   }
 
-  switchType(type: ReportType) {
+  switchType(type: TabType) {
     this.activeType = type;
     this.haptic.selectionChanged();
+    if (type === 'download') this.loadDistributors();
+  }
+
+  loadDistributors() {
+    if (this.distributorOptions.length || this.isLoadingDistributors) return;
+    this.isLoadingDistributors = true;
+    this.distributorService.getAllDistributors().subscribe({
+      next: (response: any) => {
+        const list: DistributorDto[] = Array.isArray(response) ? response : (response?.data ?? []);
+        this.distributorOptions = list
+          .map(d => {
+            const name = (d.firmName || d.companyName || d.name || 'Unnamed distributor').trim();
+            return { id: Number(d.id), label: d.distributorCode ? `${name} (${d.distributorCode})` : name };
+          })
+          .sort((a, b) => a.label.localeCompare(b.label));
+        this.isLoadingDistributors = false;
+      },
+      error: (err) => {
+        console.error('Failed to load distributors', err);
+        this.isLoadingDistributors = false;
+        this.toast.present('Failed to load distributors', 'danger');
+      },
+    });
+  }
+
+  /** Reloads the list whenever the type, distributor or applied dates change. */
+  loadDocuments() {
+    this.documentsRequest?.unsubscribe(); // a slower, older answer must not replace a newer one
+    this.documents = [];
+    this.documentsFailed = false;
+    this.isLoadingDocuments = false;
+    if (!this.documentType || this.documentDistributorId === '') return;
+
+    this.isLoadingDocuments = true;
+    this.documentsRequest = this.reportsService.getDistributorDocuments({
+      type: this.documentType,
+      distributorId: Number(this.documentDistributorId),
+      dateFrom: this.appliedFilters.dateFrom,
+      dateTo: this.appliedFilters.dateTo,
+    }).subscribe({
+      next: documents => {
+        this.documents = documents;
+        this.isLoadingDocuments = false;
+      },
+      error: err => {
+        console.error('Failed to load distributor documents', err);
+        this.documentsFailed = true;
+        this.isLoadingDocuments = false;
+      },
+    });
+  }
+
+  get documentTypeLabel(): string {
+    return this.documentTypeOptions.find(o => o.value === this.documentType)?.label ?? '';
+  }
+
+  get documentDateRange(): string {
+    const { dateFrom, dateTo } = this.appliedFilters;
+    return dateFrom && dateTo ? `from ${formatDisplayDate(dateFrom)} to ${formatDisplayDate(dateTo)}` : '';
+  }
+
+  async downloadDocument(doc: DistributorDocument) {
+    if (!this.documentType || this.downloadingDocument) return;
+    this.haptic.selectionChanged();
+    this.downloadingDocument = doc;
+    const request$ = this.documentType === 'PI' ? this.invoiceService.downloadProformaInvoice(doc.orderId)
+      : this.documentType === 'GDN' ? this.gdnService.downloadGdnPdf(doc.orderId)
+        : this.invoiceService.downloadInvoicePdf(doc.orderId);
+    try {
+      const blob = await firstValueFrom(request$);
+      // Document numbers contain "/", which a file name can't
+      await this.downloadService.downloadBlob(blob, `${doc.documentNumber.replace(/[\\/]+/g, '-')}.pdf`);
+    } catch (err) {
+      console.error('Failed to download document', err);
+      this.toast.present(`Failed to download ${doc.documentNumber}`, 'danger');
+    } finally {
+      this.downloadingDocument = null;
+    }
   }
 
   statusBadgeClass(status: DispatchStatus): string {
@@ -202,7 +309,8 @@ export class DispatchDeliveryReportPage implements OnInit {
     if (this.activeType === 'pending') {
       const data: PendingDispatchRow[] = source ?? this.pendingDispatchRows;
       const headers = ['Challan No', 'Customer', 'Items', 'Amount', 'GDN Date', 'Ready Since (days)'];
-      const rows = data.map(r => [r.challanNo, r.customer, r.items, formatCurrencyFull(r.amount), formatDisplayDate(r.gdnDate), r.readySinceDays]);
+      // The PDF font has no rupee sign, so amounts are written with "Rs."
+      const rows = data.map(r => [r.challanNo, r.customer, r.items, formatCurrencyFull(r.amount).replace('₹', 'Rs.'), formatDisplayDate(r.gdnDate), r.readySinceDays]);
       const jsonRows = data.map(r => ({ 'Challan No': r.challanNo, Customer: r.customer, Items: r.items, Amount: r.amount, 'GDN Date': r.gdnDate, 'Ready Since (days)': r.readySinceDays }));
       return { headers, rows, jsonRows, title: 'Pending Dispatch' };
     }

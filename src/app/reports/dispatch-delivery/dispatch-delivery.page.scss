@@ -7,3 +7,49 @@
   white-space: nowrap;
   cursor: default;
 }
+
+// ── Download Reports tab ──
+.dd-download {
+  min-height: 300px; // leaves room for the distributor dropdown
+}
+
+.dd-download-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-start;
+
+  .report-filter-field {
+    flex: 1 1 240px;
+    max-width: 420px;
+  }
+
+  // Match the height of the native select beside it
+  ::ng-deep .ss-trigger {
+    height: 38px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+}
+
+.dd-download-table {
+  margin-top: 18px;
+
+  table.report-table { min-width: 0; }
+}
+
+.dd-download-action { text-align: right; }
+
+@media (max-width: 480px) {
+  // Keeps the download button on screen without sideways scrolling
+  .dd-download-table table.report-table {
+    font-size: 12px;
+
+    thead th, tbody td { padding: 8px 5px; white-space: normal; }
+    tbody td.dd-download-date { white-space: nowrap; }
+    .report-btn { padding: 0 9px; white-space: nowrap; }
+  }
+
+  .dd-download-word { display: none; }
+}

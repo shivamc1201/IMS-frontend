@@ -9,6 +9,7 @@ import { Auth } from '../services/auth';
 import { LegalDocsModalComponent } from '../components/legal-docs-modal/legal-docs-modal.component';
 import { Router, ActivatedRoute } from '@angular/router';
 import { DistributorDashboardPage } from './distributor-dashboard.page';
+import { VolumeSummaryComponent } from './volume-summary/volume-summary.component';
 import { HapticService } from '../services/haptic.service';
 import { DashboardService, DashboardAnalytics, MonthlySalesResponse } from '../services/dashboard.service';
 import {
@@ -97,7 +98,8 @@ interface UserStatCard {
     IonicModule,
     NgApexchartsModule,
     DistributorDashboardPage,
-    LegalDocsModalComponent
+    LegalDocsModalComponent,
+    VolumeSummaryComponent
   ],
 })
 export class DashboardPage implements OnInit {
