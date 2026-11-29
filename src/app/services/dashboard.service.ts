@@ -32,6 +32,20 @@ export interface MonthlySalesResponse {
   months: MonthlySalesMonth[];
 }
 
+export interface VolumePeriod {
+  startDate: string;
+  volumeTons: number;
+  dispatches: number;
+  /** Dispatched units with no known weight; they are not in volumeTons. */
+  bagsWithoutWeight: number;
+}
+
+export interface VolumeSummary {
+  daily: VolumePeriod[];
+  monthly: VolumePeriod[];
+  yearly: VolumePeriod[];
+}
+
 export interface DashboardAnalytics {
   monthToDate: TimePeriodMetrics;
   weekToDate: TimePeriodMetrics;
@@ -76,6 +90,11 @@ export class DashboardService {
         return of({} as DashboardAnalytics);
       })
     );
+  }
+
+  /** Errors are not swallowed, so a failed request is never shown as zero volume. */
+  getVolumeSummary(): Observable<VolumeSummary> {
+    return this.http.get<VolumeSummary>(`${this.dashboardUrl}/volume-summary`);
   }
 
   getMonthlySales(): Observable<MonthlySalesResponse> {

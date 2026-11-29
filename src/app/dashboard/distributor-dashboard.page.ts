@@ -2,6 +2,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DomSanitizer } from '@angular/platform-browser';
 import { LegalDocsModalComponent } from '../components/legal-docs-modal/legal-docs-modal.component';
+import { CompanyPaymentDetailsComponent } from '../shared/company-payment-details/company-payment-details.component';
 import { FormsModule } from '@angular/forms';
 import { IonicModule } from '@ionic/angular';
 import { ToastController } from '@ionic/angular';
@@ -158,7 +159,7 @@ interface DealerLedgerTxn {
   templateUrl: './distributor-dashboard.page.html',
   styleUrls: ['./distributor-dashboard.page.scss'],
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule, LegalDocsModalComponent]
+  imports: [CommonModule, FormsModule, IonicModule, LegalDocsModalComponent, CompanyPaymentDetailsComponent]
 })
 export class DistributorDashboardPage implements OnInit {
   activeTab: 'dashboard' | 'operations' = 'dashboard';

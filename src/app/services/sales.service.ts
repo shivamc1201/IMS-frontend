@@ -184,6 +184,7 @@ export interface OrderTrackingItem {
   distributorId: number;
   orderDate: string;
   totalAmount: number;
+  totalWeightKg?: number | null;
   deliveryBy?: string;
   steps: OrderTrackingStep[];
 }

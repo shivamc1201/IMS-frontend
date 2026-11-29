@@ -42,13 +42,15 @@
         <button [class.active]="activeType === 'register'" (click)="switchType('register')">Dispatch Register</button>
         <button [class.active]="activeType === 'pending'" (click)="switchType('pending')">Pending Dispatch</button>
         <button [class.active]="activeType === 'confirmation'" (click)="switchType('confirmation')">Delivery Confirmation</button>
+        <button [class.active]="activeType === 'download'" (click)="switchType('download')">Download Reports</button>
       </div>
 
       <div class="report-panel-header">
         <h2 *ngIf="activeType === 'register'">Dispatch Register</h2>
         <h2 *ngIf="activeType === 'pending'">Pending Dispatch</h2>
         <h2 *ngIf="activeType === 'confirmation'">Delivery Confirmation</h2>
-        <div class="report-filter-actions">
+        <h2 *ngIf="activeType === 'download'">Download Reports</h2>
+        <div class="report-filter-actions" *ngIf="activeType !== 'download'">
           <button class="report-btn report-btn-outline report-btn-excel" (click)="exportExcel()">
             <ion-icon name="grid-outline"></ion-icon> Export Excel
           </button>
@@ -154,6 +156,71 @@
             </table>
           </ng-template>
         </app-date-grouped-table>
+
+        <!-- DOWNLOAD REPORTS: download buttons appear only for documents that exist -->
+        <div *ngIf="activeType === 'download'" class="dd-download">
+          <div class="dd-download-fields">
+            <div class="report-filter-field">
+              <label for="ddDocumentType">1. Report Type</label>
+              <select id="ddDocumentType" [(ngModel)]="documentType" (ngModelChange)="loadDocuments()">
+                <option value="" disabled>Select report type</option>
+                <option *ngFor="let option of documentTypeOptions" [value]="option.value">{{ option.label }}</option>
+              </select>
+            </div>
+            <div class="report-filter-field">
+              <label>2. Distributor</label>
+              <app-searchable-select
+                [options]="distributorOptions"
+                valueKey="id"
+                labelKey="label"
+                [placeholder]="isLoadingDistributors ? 'Loading distributors…' : 'Select distributor'"
+                searchPlaceholder="Search by name or code..."
+                [disabled]="!documentType || isLoadingDistributors"
+                [value]="documentDistributorId"
+                (selectionChange)="documentDistributorId = $event; loadDocuments()">
+              </app-searchable-select>
+            </div>
+          </div>
+
+          <ng-container *ngIf="documentType && documentDistributorId !== ''">
+            <div *ngIf="isLoadingDocuments" class="report-empty">Loading…</div>
+
+            <div *ngIf="documentsFailed" class="report-empty">
+              Could not load the documents.
+              <button class="report-btn report-btn-outline" (click)="loadDocuments()">
+                <ion-icon name="refresh-outline"></ion-icon> Retry
+              </button>
+            </div>
+
+            <div *ngIf="!isLoadingDocuments && !documentsFailed && !documents.length" class="report-empty">
+              No {{ documentTypeLabel }} found for this distributor {{ documentDateRange }}.
+            </div>
+
+            <div *ngIf="documents.length" class="report-table-scroll dd-download-table">
+              <table class="report-table">
+                <thead>
+                  <tr>
+                    <th>Document No</th><th>Date</th><th *ngIf="documentType !== 'GDN'">Amount</th><th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let doc of documents">
+                    <td>{{ doc.documentNumber }}</td>
+                    <td class="dd-download-date">{{ formatDisplayDate(doc.documentDate) }}</td>
+                    <td *ngIf="documentType !== 'GDN'">{{ doc.amount !== null ? formatCurrencyFull(doc.amount) : '—' }}</td>
+                    <td class="dd-download-action">
+                      <button class="report-btn report-btn-primary" [disabled]="!!downloadingDocument" (click)="downloadDocument(doc)">
+                        <ion-icon name="download-outline"></ion-icon>
+                        <span *ngIf="downloadingDocument === doc">…</span>
+                        <span *ngIf="downloadingDocument !== doc"><span class="dd-download-word">Download </span>PDF</span>
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </ng-container>
+        </div>
       </ng-container>
     </section>
 
