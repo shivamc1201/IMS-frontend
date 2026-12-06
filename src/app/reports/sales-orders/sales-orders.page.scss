@@ -1,1 +1,9 @@
 @import '../report-workspace.scss';
+
+// The searchable filters match the height of the native fields beside them
+.report-filter-field ::ng-deep .ss-trigger {
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 13px;
+}

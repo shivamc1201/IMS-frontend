@@ -22,11 +22,30 @@
         </select>
       </div>
       <div class="report-filter-field">
-        <label for="soCustomer">Customer</label>
-        <select id="soCustomer" [(ngModel)]="filters.customer">
-          <option value="all">All Customers</option>
-          <option *ngFor="let c of customers" [value]="c">{{ c }}</option>
-        </select>
+        <label>Distributor</label>
+        <app-searchable-select
+          [options]="distributorOptions"
+          valueKey="id"
+          labelKey="label"
+          placeholder="All distributors"
+          searchPlaceholder="Search by name or code..."
+          clearLabel="All distributors"
+          [value]="filters.distributorId"
+          (selectionChange)="onDistributorChange($event)">
+        </app-searchable-select>
+      </div>
+      <div class="report-filter-field">
+        <label>Dealer</label>
+        <app-searchable-select
+          [options]="dealerOptions"
+          valueKey="id"
+          labelKey="label"
+          placeholder="All dealers"
+          searchPlaceholder="Search by dealer or distributor..."
+          clearLabel="All dealers"
+          [value]="filters.dealerId"
+          (selectionChange)="onDealerChange($event)">
+        </app-searchable-select>
       </div>
       <div class="report-filter-field">
         <label for="soFrom">From Date</label>
