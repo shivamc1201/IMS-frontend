@@ -2,14 +2,18 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonicModule } from '@ionic/angular';
+import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { DownloadService } from '../../services/download.service';
 import { Toast } from '../../services/toast';
 import { HapticService } from '../../services/haptic.service';
 import { ReportsService } from '../../services/reports.service';
+import { DistributorDto, DistributorService } from '../../services/distributor.service';
+import { DealerService } from '../../services/dealer.service';
+import { SearchableSelectComponent } from '../../shared/searchable-select/searchable-select.component';
 import { ReportHeroComponent } from '../report-hero/report-hero.component';
 import { DateGroupedTableComponent, DateSummaryColumn } from '../date-grouped-table/date-grouped-table.component';
 import {
-  DEALERS,
   toDateInputValue, formatDisplayDate, formatCurrencyFull, daysBetween,
   DateGroup, listDistinct, sumBy,
   exportRowsToExcel, exportRowsToPdf, filterByDateRange, filterByField,
@@ -23,7 +27,8 @@ const KNOWN_STATUSES: OrderStatus[] = ['Pending', 'Approved', 'In Progress', 'Di
 
 interface Filters {
   status: StatusFilter;
-  customer: string;
+  distributorId: number | '';
+  dealerId: number | '';
   dateFrom: string;
   dateTo: string;
 }
@@ -61,12 +66,26 @@ function mapOrderRow(raw: any): OrderRow {
   };
 }
 
+// A dealer's order has no approval or dispatch steps, so it is shown as a finished sale.
+// GET /api/dealer-sales/orders/dealer/{id}: one row per ordered item.
+function mapDealerOrderRow(raw: any, dealerName: string, distributorName: string): OrderRow {
+  return {
+    orderNo: `DLR-${raw.id}`,
+    date: raw.date ?? String(raw.createdAt ?? '').slice(0, 10),
+    customer: dealerName,
+    status: 'Delivered',
+    items: Number(raw.quantity ?? 0),
+    amount: Number(raw.amount ?? 0),
+    requestedBy: distributorName || '\u2014',
+  };
+}
+
 @Component({
   selector: 'app-sales-orders',
   templateUrl: './sales-orders.page.html',
   styleUrls: ['./sales-orders.page.scss'],
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule, ReportHeroComponent, DateGroupedTableComponent],
+  imports: [CommonModule, FormsModule, IonicModule, ReportHeroComponent, DateGroupedTableComponent, SearchableSelectComponent],
 })
 export class SalesOrdersReportPage implements OnInit {
 
@@ -74,8 +93,13 @@ export class SalesOrdersReportPage implements OnInit {
   private toast = inject(Toast);
   private haptic = inject(HapticService);
   private reportsService = inject(ReportsService);
+  private distributorService = inject(DistributorService);
+  private dealerService = inject(DealerService);
 
-  customers = DEALERS;
+  // Two separate filters. Picking one clears the other, because a dealer's orders and a distributor's orders are different lists.
+  distributorOptions: { id: number; label: string }[] = [];
+  dealerOptions: { id: number; label: string; name: string; distributorName: string }[] = [];
+  isLoadingOptions = false;
 
   filters: Filters = this.buildDefaultFilters();
   isLoading = false;
@@ -98,14 +122,52 @@ export class SalesOrdersReportPage implements OnInit {
   ];
 
   ngOnInit() {
+    this.loadFilterOptions();
     this.viewReport();
+  }
+
+  private loadFilterOptions() {
+    this.isLoadingOptions = true;
+    this.distributorService.getAllDistributors().subscribe({
+      next: (response: any) => {
+        const list: DistributorDto[] = Array.isArray(response) ? response : (response?.data ?? []);
+        this.distributorOptions = list
+          .map(d => {
+            const name = (d.firmName || d.companyName || d.name || 'Unnamed distributor').trim();
+            return { id: Number(d.id), label: d.distributorCode ? `${name} (${d.distributorCode})` : name };
+          })
+          .sort((a, b) => a.label.localeCompare(b.label));
+      },
+      error: err => console.error('Failed to load distributors', err),
+    });
+    this.dealerService.getAllDealers().subscribe(list => {
+      this.dealerOptions = list
+        .map(d => ({
+          id: d.id,
+          name: d.fullName,
+          distributorName: d.distributorName ?? '',
+          label: d.distributorName ? `${d.fullName} (${d.distributorName})` : d.fullName,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+      this.isLoadingOptions = false;
+    });
+  }
+
+  onDistributorChange(id: number | '') {
+    this.filters.distributorId = id;
+    if (id !== '') this.filters.dealerId = '';
+  }
+
+  onDealerChange(id: number | '') {
+    this.filters.dealerId = id;
+    if (id !== '') this.filters.distributorId = '';
   }
 
   private buildDefaultFilters(): Filters {
     const now = new Date();
     const from = new Date(now);
     from.setDate(from.getDate() - 30);
-    return { status: 'all', customer: 'all', dateFrom: toDateInputValue(from), dateTo: toDateInputValue(now) };
+    return { status: 'all', distributorId: '', dealerId: '', dateFrom: toDateInputValue(from), dateTo: toDateInputValue(now) };
   }
 
   resetFilters() {
@@ -117,15 +179,18 @@ export class SalesOrdersReportPage implements OnInit {
     this.haptic.selectionChanged();
     this.isLoading = true;
 
-    this.reportsService.getSalesOrdersGrid({
-      status: this.filters.status === 'all' ? undefined : this.filters.status.toUpperCase(),
-      distributorId: this.filters.customer,
-      dateFrom: this.filters.dateFrom,
-      dateTo: this.filters.dateTo,
-    }).subscribe(rows => {
-      let orderRows = filterByDateRange(rows.map(mapOrderRow), this.filters.dateFrom, this.filters.dateTo, r => r.date);
+    const rows$ = this.filters.dealerId !== ''
+      ? this.dealerOrderRows(Number(this.filters.dealerId))
+      : this.reportsService.getSalesOrdersGrid({
+        status: this.filters.status === 'all' ? undefined : this.filters.status.toUpperCase(),
+        distributorId: this.filters.distributorId === '' ? undefined : Number(this.filters.distributorId),
+        dateFrom: this.filters.dateFrom,
+        dateTo: this.filters.dateTo,
+      }).pipe(map(rows => rows.map(mapOrderRow)));
+
+    rows$.subscribe(rows => {
+      let orderRows = filterByDateRange(rows, this.filters.dateFrom, this.filters.dateTo, r => r.date);
       orderRows = filterByField(orderRows, this.filters.status, r => r.status);
-      orderRows = filterByField(orderRows, this.filters.customer, r => r.customer);
       this.orderRows = orderRows.sort((a, b) => b.date.localeCompare(a.date));
       // Stable arrays (not filtering getters): they're bound to the date-grouped table's [rows] input.
       this.pendingRows = this.orderRows.filter(r => r.status === 'Pending');
@@ -133,6 +198,13 @@ export class SalesOrdersReportPage implements OnInit {
       this.isLoading = false;
       this.lastUpdated = new Date();
     });
+  }
+
+  private dealerOrderRows(dealerId: number): Observable<OrderRow[]> {
+    const dealer = this.dealerOptions.find(d => d.id === dealerId);
+    return this.dealerService.getDealerOrders(dealerId).pipe(
+      map(orders => orders.map(o => mapDealerOrderRow(o, dealer?.name ?? `Dealer #${dealerId}`, dealer?.distributorName ?? '')))
+    );
   }
 
   switchType(type: ReportType) {

@@ -144,8 +144,10 @@ export class ReportsService {
   }
 
   // ── Sales Orders (Excel #26, #28) ───────────────────────────────────────
-  getSalesOrdersGrid(params: { status?: string; distributorId?: string; dateFrom?: string; dateTo?: string } = {}): Observable<any[]> {
-    return this.getList('/sales-orders/grid', params);
+  // The grid endpoint reads startDate/endDate and a numeric distributorId. It returns 50 rows unless asked for more.
+  getSalesOrdersGrid(params: { status?: string; distributorId?: number; dateFrom?: string; dateTo?: string } = {}): Observable<any[]> {
+    const { dateFrom, dateTo, ...rest } = params;
+    return this.getList('/sales-orders/grid', { page: 0, size: 10000, ...rest, startDate: dateFrom, endDate: dateTo });
   }
 
   getSalesmanPerformance(params: { dateFrom?: string; dateTo?: string } = {}): Observable<any[]> {

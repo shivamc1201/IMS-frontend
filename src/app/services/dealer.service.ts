@@ -41,6 +41,17 @@ export class DealerService {
   }
 
   // GET /api/dealers — every dealer across every distributor, not scoped to one.
+  /** A dealer's own orders (GET /api/dealer-sales/orders/dealer/{id}): one row per ordered item. */
+  getDealerOrders(dealerId: number): Observable<any[]> {
+    return this.http.get<any>(`${environment.apiUrl}/dealer-sales/orders/dealer/${dealerId}`, { headers: this.getAuthHeaders() }).pipe(
+      map((res) => (Array.isArray(res) ? res : (res?.data ?? res?.orders ?? [])) as any[]),
+      catchError((err) => {
+        console.error('Dealer orders API failed', err);
+        return of([] as any[]);
+      })
+    );
+  }
+
   getAllDealers(): Observable<DealerDto[]> {
     return this.http.get<unknown>(this.baseUrl, { headers: this.getAuthHeaders() }).pipe(
       map((res) => {
