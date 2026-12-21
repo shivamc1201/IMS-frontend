@@ -182,7 +182,11 @@ export class SidebarPage implements OnInit, OnDestroy {
 
   logout() {
     this.haptic.heavy();
-    this.auth.logout?.();
-    this.router.navigateByUrl('/login');
+    const done = () => {
+      this.auth.logout?.();
+      this.router.navigateByUrl('/login');
+    };
+    // End the session on the server first; sign out here even if the server cannot be reached.
+    this.auth.logoutApi().subscribe({ next: done, error: done });
   }
 }

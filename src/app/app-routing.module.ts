@@ -166,6 +166,12 @@ const routes: Routes = [
     canActivate: [AuthGuard]
   },
   {
+    path: 'audit-logs',
+    loadComponent: () => import('./audit-logs/audit-logs.page').then(m => m.AuditLogsPage),
+    canActivate: [AuthGuard, AclGuard],
+    data: { feature: 'AUDIT_LOGS' }
+  },
+  {
     path: 'hr-admin-approval',
     loadComponent: () => import('./hr-admin-approval/hr-admin-approval.page').then(m => m.HrAdminApprovalPage),
     canActivate: [AuthGuard]

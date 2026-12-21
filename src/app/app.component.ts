@@ -86,6 +86,11 @@ export class AppComponent {
     // 📱 Native-only setup (status bar base config + hardware back button)
     this.initNativeFeatures();
 
+    // The login ended (the server refused to renew it, or the user signed out in another tab): show the login page.
+    this.auth.sessionEnded$.subscribe(() => this.router.navigateByUrl('/login'));
+    // After a reload there is no access token in memory; get one back with the refresh token, without a sign-in.
+    this.auth.restoreSession().subscribe();
+
     // 🔁 Listen to route changes
     this.router.events
       .pipe(filter(event => event instanceof NavigationEnd))
@@ -148,8 +153,12 @@ export class AppComponent {
   }
 
   logout(): void {
-    this.auth.logout();        // ✅ clear storage
-    this.router.navigateByUrl('/login');
+    const done = () => {
+      this.auth.logout();        // ✅ clear storage
+      this.router.navigateByUrl('/login');
+    };
+    // End the session on the server first; sign out here even if the server cannot be reached.
+    this.auth.logoutApi().subscribe({ next: done, error: done });
   }
 
   /**
