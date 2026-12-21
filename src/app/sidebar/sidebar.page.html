@@ -367,6 +367,14 @@
           </ion-item>
         </ng-container>
 
+        <!-- ===== AUDIT LOGS (web only) ===== -->
+        <ng-container *ngIf="isDesktop || isAdmin">
+          <ion-item *appAcl="'AUDIT_LOGS'" routerLink="/audit-logs" routerLinkActive="active" (click)="onMenuItemClick()">
+            <ion-icon name="document-text-outline" slot="start"></ion-icon>
+            <ion-label>Audit Logs</ion-label>
+          </ion-item>
+        </ng-container>
+
         <ion-item *appAcl="'OPERATIONS'" routerLink="/operations" routerLinkActive="active" (click)="onMenuItemClick()">
           <ion-icon name="document-text-outline" slot="start"></ion-icon>
           <ion-label>Operations</ion-label>

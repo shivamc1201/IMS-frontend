@@ -1,9 +1,10 @@
 // src/app/services/auth.ts
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Observable, Subject, finalize, from, shareReplay, switchMap, tap, throwError, catchError, map, of } from 'rxjs';
 import { Platform } from '@ionic/angular';
 import { environment } from '../../environments/environment';
+import { TokenStore } from './token-store';
 
 // ---------------- LOGIN MODELS ----------------
 export interface LoginRequest {
@@ -38,12 +39,35 @@ export interface LoginResponse {
   features: Feature[];
   roleFeaturePermissions?: FeaturePermission[];
   message: string;
-  token: string;
+  /** Access token (a short-lived JWT). Null for distributors, who have no login token. */
+  token: string | null;
+  /** Seconds the access token stays valid. */
+  expiresIn?: number;
+  /** Sent only to the Android app; browsers get the refresh token in an HttpOnly cookie. */
+  refreshToken?: string;
   type: string;
   userId: number;
   salespersonId?: number;
   username: string;
   roleType: string; // SUPER_ADMIN / ADMIN / USER
+}
+
+interface RefreshResponse {
+  token: string;
+  expiresIn: number;
+  refreshToken?: string;
+}
+
+/** One of the account's open logins, as listed by the server. */
+export interface AuthSession {
+  id: number;
+  current: boolean;
+  deviceInfo?: string;
+  ipAddress?: string;
+  appVersion?: string;
+  loginTime?: string;
+  lastActivity?: string;
+  expiresAt?: string;
 }
 
 // ---------------- SIGNUP MODELS ----------------
@@ -145,7 +169,24 @@ export interface CreateDistributorResponse {
 export class Auth {
   private apiUrl = environment.apiUrl;
 
-  constructor(private http: HttpClient, private platform: Platform) {}
+  /**
+   * Set once the one refresh in flight has finished, so every request that finds the access token expired waits for
+   * the same refresh instead of starting its own.
+   */
+  private refreshInFlight$: Observable<string> | null = null;
+
+  /** Fires when the login is over for good (refresh refused, or signed out in another tab). */
+  readonly sessionEnded$ = new Subject<void>();
+
+  constructor(private http: HttpClient, private platform: Platform, private tokens: TokenStore) {
+    // Signing out in one tab ends the login in the others.
+    window.addEventListener('storage', (event) => {
+      if (event.key === 'auth_session' && !event.newValue) {
+        this.tokens.clearAccessToken();
+        this.sessionEnded$.next();
+      }
+    });
+  }
 
   // ---------------- LOGIN ----------------
   login(username: string, password: string): Observable<LoginResponse> {
@@ -156,7 +197,12 @@ export class Auth {
       .pipe(
         tap((res) => {
           // ===== STORE AUTH DATA =====
-          localStorage.setItem('auth_token', res.token);
+          // The access token stays in memory only. Distributors have none, which 'none' records.
+          this.tokens.setAccessToken(res.token, res.expiresIn);
+          if (res.refreshToken) {
+            void this.tokens.saveRefreshToken(res.refreshToken);
+          }
+          localStorage.setItem('auth_session', res.token ? 'token' : 'none');
           localStorage.setItem('auth_token_type', res.type);
           localStorage.setItem('auth_username', res.username);
           localStorage.setItem('auth_user_id', String(res.userId));
@@ -204,7 +250,23 @@ export class Auth {
 
   // ---------------- LOGOUT ----------------
   logout(): void {
+    this.dropTokens();
     localStorage.clear();
+  }
+
+  /** Forgets the tokens held on this device (memory, and the Android secure storage). */
+  dropTokens(): void {
+    this.tokens.clearAccessToken();
+    void this.tokens.clearRefreshToken();
+  }
+
+  /** The login is over for good: forget it here and tell the app to show the login page. */
+  endSession(): void {
+    const wasSignedIn = this.isLoggedIn();
+    this.logout();
+    if (wasSignedIn) {
+      this.sessionEnded$.next();
+    }
   }
 
   // ---------------- FORGOT PASSWORD ----------------
@@ -225,12 +287,90 @@ export class Auth {
   }
 
   // ---------------- AUTH HELPERS ----------------
+  /** Signed in as far as this device knows. The server decides whether the login is still valid. */
   isLoggedIn(): boolean {
-    return !!this.getToken();
+    return localStorage.getItem('auth_session') !== null && !!localStorage.getItem('auth_username');
   }
 
+  /** True for staff and salespeople, whose requests carry a token. Distributors have none. */
+  hasTokenSession(): boolean {
+    return localStorage.getItem('auth_session') === 'token';
+  }
+
+  /** The current access token from memory, or null (before the first refresh after a reload, and for distributors). */
   getToken(): string | null {
-    return localStorage.getItem('auth_token');
+    return this.tokens.token;
+  }
+
+  /**
+   * Gets a new access token with the refresh token. Safe to call from many places at once: while one refresh is
+   * running everyone gets its result, so the refresh token is exchanged once, not once per request.
+   * A refusal (401/403) ends the login; a network or server error leaves it alone so the user can retry.
+   */
+  refreshAccessToken(): Observable<string> {
+    if (!this.refreshInFlight$) {
+      this.refreshInFlight$ = this.storedRefreshToken().pipe(
+        switchMap((refreshToken) => {
+          if (this.tokens.isNative && !refreshToken) {
+            return throwError(() => new HttpErrorResponse({ status: 401 }));
+          }
+          return this.http.post<RefreshResponse>(
+            `${this.apiUrl}/auth/refresh`,
+            refreshToken ? { refreshToken } : {}
+          );
+        }),
+        switchMap((res) => {
+          this.tokens.setAccessToken(res.token, res.expiresIn);
+          // Only the Android app is sent a refresh token in the body; it keeps it in secure storage.
+          return res.refreshToken
+            ? from(this.tokens.saveRefreshToken(res.refreshToken)).pipe(map(() => res.token))
+            : of(res.token);
+        }),
+        catchError((error: unknown) => {
+          if (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403)) {
+            this.endSession();
+          }
+          return throwError(() => error);
+        }),
+        finalize(() => (this.refreshInFlight$ = null)),
+        shareReplay({ bufferSize: 1, refCount: false })
+      );
+    }
+    return this.refreshInFlight$;
+  }
+
+  /** The refresh token kept on this device. Browsers have none to read: theirs is in an HttpOnly cookie. */
+  private storedRefreshToken(): Observable<string | null> {
+    return this.tokens.isNative ? from(this.tokens.loadRefreshToken()) : of(null);
+  }
+
+  /** After a page reload there is no access token in memory; this gets one without the user signing in again. */
+  restoreSession(): Observable<boolean> {
+    if (!this.hasTokenSession() || this.tokens.token) {
+      return of(this.isLoggedIn());
+    }
+    return this.refreshAccessToken().pipe(
+      map(() => true),
+      catchError(() => of(this.isLoggedIn()))
+    );
+  }
+
+  // ---------------- SESSIONS ----------------
+  me(): Observable<any> {
+    return this.http.get(`${this.apiUrl}/auth/me`);
+  }
+
+  getSessions(): Observable<AuthSession[]> {
+    return this.http.get<AuthSession[]>(`${this.apiUrl}/auth/sessions`);
+  }
+
+  revokeSession(sessionId: number): Observable<any> {
+    return this.http.delete(`${this.apiUrl}/auth/sessions/${sessionId}`);
+  }
+
+  /** Signs out of every device, this one included. */
+  logoutAll(): Observable<any> {
+    return this.http.post(`${this.apiUrl}/auth/logout-all`, {}).pipe(tap(() => this.logout()));
   }
 
   getTokenType(): string | null {
@@ -271,11 +411,17 @@ export class Auth {
     const raw = localStorage.getItem('auth_feature_names');
     return raw ? JSON.parse(raw) : [];
   }
+  /**
+   * Ends the login on the server. It works with the access token, or with the refresh token alone (the cookie in a
+   * browser, the stored token in the app), so signing out still works after the access token has expired.
+   */
   logoutApi(): Observable<any> {
-  const token = this.getToken();
-
-  return this.http.post(`${this.apiUrl}/auth/logout`, { token });
-}
+    return this.storedRefreshToken().pipe(
+      switchMap((refreshToken) =>
+        this.http.post(`${this.apiUrl}/auth/logout`, refreshToken ? { refreshToken } : {})
+      )
+    );
+  }
 
 
   hasFeature(featureName: string): boolean {
