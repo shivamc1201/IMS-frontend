@@ -496,7 +496,16 @@ export class DispatchPage implements OnInit {
       next: async (verifyResponse) => {
         console.log('=== INVENTORY VERIFICATION SUCCESS ===');
         console.log('Verify Response:', verifyResponse);
-        
+
+        // The server answers 200 even when stock is short, so the flag decides.
+        if (verifyResponse?.canProceedWithGdn !== true) {
+          this.verifiedOrderIds.delete(this.orderForGdn!.id);
+          this.isLoading = false;
+          this.closeGdnModal();
+          await this.toast.present(verifyResponse?.message || 'Insufficient stock for this order.', 'danger');
+          return;
+        }
+
         // Show verification success toast
         await this.toast.present('Inventory verified successfully. Generating GDN...', 'success');
         
@@ -641,6 +650,12 @@ export class DispatchPage implements OnInit {
     this.dispatchService.verifyInventory(order.id).subscribe({
       next: (res) => {
         this.verifyingOrderId = null;
+        // The server answers 200 even when stock is short, so the flag decides.
+        if (res?.canProceedWithGdn !== true) {
+          this.verifiedOrderIds.delete(order.id);
+          this.toast.present(res?.message || 'Insufficient stock for this order.', 'danger');
+          return;
+        }
         this.verifiedOrderIds.add(order.id);
         const msg = res?.message || 'Inventory verified! You can now generate GDN.';
         this.toast.present(msg, 'success');
