@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { RouterModule } from '@angular/router';
 import { IonicModule, ViewWillEnter } from '@ionic/angular';
 
 import { forkJoin, catchError, of } from 'rxjs';
@@ -90,8 +90,7 @@ export class PiUpdatePage implements OnInit, ViewWillEnter {
     private ledgerService: LedgerService,
     private dispatchService: DispatchService,
     private toast: Toast,
-    private auth: Auth,
-    private router: Router
+    private auth: Auth
   ) {}
 
   ngOnInit() {
@@ -237,9 +236,6 @@ export class PiUpdatePage implements OnInit, ViewWillEnter {
           this.closeApproveModal();
           this.toast.present(res?.message || 'Order approved successfully!', 'success');
           this.loadData();
-          setTimeout(() => {
-            this.router.navigate(['/dispatch']);
-          }, 350);
         } else if (status === 'PENDING') {
           // Server says ledger + credit can't cover it — order stays in the list.
           this.closeApproveModal();
