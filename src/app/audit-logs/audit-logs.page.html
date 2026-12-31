@@ -1,0 +1,300 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar style="--background: #000000;">
+    <ion-buttons slot="start">
+      <ion-menu-button style="color: #ffffff;"></ion-menu-button>
+    </ion-buttons>
+    <ion-title class="text-white font-bold tracking-wide">
+      <span class="text-emerald-400">Audit</span> Logs
+    </ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content style="--background: #f1f5f9; --padding-start: 0px; --padding-end: 0px; --padding-top: 0px; --padding-bottom: 32px;">
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-10">
+
+    <!-- Hero -->
+    <div class="relative overflow-hidden bg-gradient-to-r from-emerald-400 via-teal-400 to-blue-500 rounded-2xl sm:rounded-3xl shadow-xl px-5 sm:px-8 py-5 sm:py-7">
+      <h1 class="text-lg sm:text-2xl font-bold">
+        <span class="text-emerald-800">System</span><span class="text-white"> Activity</span>
+      </h1>
+      <p class="text-white/90 text-xs sm:text-sm mt-1">Who did what, when and from where. Entries cannot be edited or deleted.</p>
+    </div>
+
+    <!-- Summary cards -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4" *ngIf="summary">
+      <button type="button" class="card" (click)="filterFromCard('logins')">
+        <span class="card-label">Successful logins</span>
+        <span class="card-value">{{ summary.successfulLogins | number }}</span>
+      </button>
+      <button type="button" class="card" (click)="filterFromCard('failedLogins')">
+        <span class="card-label">Failed logins</span>
+        <span class="card-value" [class.text-red-600]="summary.failedLogins > 0">{{ summary.failedLogins | number }}</span>
+      </button>
+      <button type="button" class="card" (click)="filterFromCard('changes')">
+        <span class="card-label">Data changes</span>
+        <span class="card-value">{{ summary.dataChanges | number }}</span>
+      </button>
+      <button type="button" class="card" (click)="filterFromCard('approvals')">
+        <span class="card-label">Approvals &amp; rejections</span>
+        <span class="card-value">{{ summary.approvalsAndRejections | number }}</span>
+      </button>
+      <button type="button" class="card" (click)="filterFromCard('admin')">
+        <span class="card-label">Admin actions</span>
+        <span class="card-value">{{ summary.adminActions | number }}</span>
+      </button>
+      <button type="button" class="card" (click)="filterFromCard('critical')">
+        <span class="card-label">Critical events</span>
+        <span class="card-value" [class.text-red-600]="summary.critical > 0">{{ summary.critical | number }}</span>
+      </button>
+      <button type="button" class="card" (click)="filterFromCard('failures')">
+        <span class="card-label">Failed actions</span>
+        <span class="card-value">{{ summary.failures | number }}</span>
+      </button>
+      <div class="card">
+        <span class="card-label">Events in this view</span>
+        <span class="card-value">{{ summary.total | number }}</span>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex gap-1 bg-white p-1.5 rounded-2xl shadow border border-slate-100 mt-4 max-w-md">
+      <button type="button" (click)="switchTab('activity')" class="tab" [class.tab-on]="tab === 'activity'">Activity</button>
+      <button type="button" (click)="switchTab('sessions')" class="tab" [class.tab-on]="tab === 'sessions'">Login sessions</button>
+    </div>
+
+    <!-- ═════════════ ACTIVITY ═════════════ -->
+    <ng-container *ngIf="tab === 'activity'">
+
+      <!-- Filters -->
+      <div class="bg-white rounded-2xl shadow border border-slate-100 p-3 sm:p-4 mt-4 space-y-3">
+        <app-date-range-filter [value]="dateFilter" (valueChange)="onDateFilterChange($event)"></app-date-range-filter>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <input class="field lg:col-span-2" type="search" placeholder="Search description, user, record, request id…"
+                 [(ngModel)]="search" (ngModelChange)="onTyping()" />
+          <input class="field" type="search" placeholder="User name or username" [(ngModel)]="user" (ngModelChange)="onTyping()" />
+          <input class="field" type="search" placeholder="IP address" [(ngModel)]="ip" (ngModelChange)="onTyping()" />
+
+          <select class="field" [(ngModel)]="module" (ngModelChange)="apply()">
+            <option value="">All modules</option>
+            <option *ngFor="let m of facets.modules" [value]="m">{{ m }}</option>
+          </select>
+          <select class="field" [(ngModel)]="action" (ngModelChange)="apply()">
+            <option value="">All actions</option>
+            <option *ngFor="let a of facets.actions" [value]="a">{{ a }}</option>
+          </select>
+          <select class="field" [(ngModel)]="status" (ngModelChange)="apply()">
+            <option value="">All statuses</option>
+            <option *ngFor="let s of facets.statuses" [value]="s">{{ s }}</option>
+          </select>
+          <select class="field" [(ngModel)]="severity" (ngModelChange)="apply()">
+            <option value="">All severities</option>
+            <option *ngFor="let s of facets.severities" [value]="s">{{ s }}</option>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-600">
+            <input type="checkbox" [(ngModel)]="criticalOnly" (ngModelChange)="apply()" /> Critical only
+          </label>
+          <button type="button" class="btn-ghost" (click)="clearFilters()">Reset filters</button>
+          <span class="flex-1"></span>
+          <button type="button" class="btn" [disabled]="exporting" (click)="export('csv')">Export CSV</button>
+          <button type="button" class="btn" [disabled]="exporting" (click)="export('xlsx')">Export Excel</button>
+        </div>
+        <p class="text-[11px] text-slate-400">Exports include everything that matches the filters (newest 50,000 at most) and are themselves recorded in this log.</p>
+      </div>
+
+      <!-- Table -->
+      <div class="bg-white rounded-2xl shadow border border-slate-100 mt-4 overflow-hidden">
+        <div *ngIf="error" class="p-4 text-sm text-red-600">{{ error }}</div>
+        <div class="overflow-x-auto">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th (click)="sortBy('occurredAt')">Timestamp {{ sortMark('occurredAt') }}</th>
+                <th (click)="sortBy('user')">User {{ sortMark('user') }}</th>
+                <th (click)="sortBy('action')">Action {{ sortMark('action') }}</th>
+                <th (click)="sortBy('module')">Module {{ sortMark('module') }}</th>
+                <th (click)="sortBy('entity')">Entity {{ sortMark('entity') }}</th>
+                <th>Description</th>
+                <th (click)="sortBy('ip')">IP {{ sortMark('ip') }}</th>
+                <th (click)="sortBy('status')">Status {{ sortMark('status') }}</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let row of rows; trackBy: trackById" (click)="open(row)" class="cursor-pointer">
+                <td class="whitespace-nowrap">{{ row.occurredAt | date:'dd MMM yyyy, HH:mm:ss' }}</td>
+                <td>
+                  <div class="font-semibold text-slate-800">{{ who(row) }}</div>
+                  <div class="text-[11px] text-slate-400">{{ row.actorUsername }}<span *ngIf="row.actorRole"> · {{ row.actorRole }}</span></div>
+                </td>
+                <td>
+                  <span class="chip" [ngClass]="severityClass(row.severity)">{{ row.action }}</span>
+                </td>
+                <td>{{ row.module }}</td>
+                <td>{{ entityText(row) }}</td>
+                <td class="max-w-xs truncate" [title]="row.description || ''">{{ row.description }}</td>
+                <td class="whitespace-nowrap">{{ row.ip }}</td>
+                <td><span class="chip" [ngClass]="statusClass(row.status)">{{ row.status }}</span></td>
+                <td><button type="button" class="btn-ghost" (click)="open(row); $event.stopPropagation()">View</button></td>
+              </tr>
+              <tr *ngIf="!loading && !rows.length && !error">
+                <td colspan="9" class="text-center text-slate-400 py-10">No activity matches these filters.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 px-4 py-3 border-t border-slate-100 text-xs text-slate-600">
+          <span>{{ total | number }} event(s)</span>
+          <span class="flex-1"></span>
+          <label class="inline-flex items-center gap-1">Rows
+            <select class="field !h-8 !w-20" [(ngModel)]="size" (ngModelChange)="changeSize()">
+              <option [ngValue]="10">10</option><option [ngValue]="25">25</option>
+              <option [ngValue]="50">50</option><option [ngValue]="100">100</option>
+            </select>
+          </label>
+          <button type="button" class="btn-ghost" [disabled]="page === 0" (click)="goTo(page - 1)">Previous</button>
+          <span>Page {{ page + 1 }} of {{ pageCount }}</span>
+          <button type="button" class="btn-ghost" [disabled]="page + 1 >= pageCount" (click)="goTo(page + 1)">Next</button>
+        </div>
+      </div>
+    </ng-container>
+
+    <!-- ═════════════ SESSIONS ═════════════ -->
+    <ng-container *ngIf="tab === 'sessions'">
+      <div class="bg-white rounded-2xl shadow border border-slate-100 mt-4 overflow-hidden">
+        <div class="flex flex-wrap items-center gap-2 p-3 border-b border-slate-100">
+          <select class="field !w-44" [(ngModel)]="sessionState" (ngModelChange)="loadSessions(0)">
+            <option value="all">All sessions</option>
+            <option value="active">Signed in now</option>
+            <option value="ended">Ended</option>
+          </select>
+          <span class="text-xs text-slate-500">{{ sessionTotal | number }} session(s)</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>User</th><th>Type</th><th>Signed in</th><th>Last activity</th><th>Ended</th>
+                <th>Reason</th><th>IP</th><th>Device</th><th>App</th><th>State</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let s of sessions; trackBy: trackById">
+                <td>
+                  <div class="font-semibold text-slate-800">{{ s.name || s.username }}</div>
+                  <div class="text-[11px] text-slate-400">{{ s.username }}</div>
+                </td>
+                <td>{{ s.accountType === 'USER' ? 'Web user' : 'Salesperson' }}</td>
+                <td class="whitespace-nowrap">{{ s.loginTime | date:'dd MMM yyyy, HH:mm' }}</td>
+                <td class="whitespace-nowrap">{{ s.lastActivity | date:'dd MMM yyyy, HH:mm' }}</td>
+                <td class="whitespace-nowrap">{{ s.endedAt ? (s.endedAt | date:'dd MMM yyyy, HH:mm') : '—' }}</td>
+                <td>{{ show(s.endReason) }}</td>
+                <td class="whitespace-nowrap">{{ s.ip }}</td>
+                <td class="max-w-[14rem] truncate" [title]="s.device || ''">{{ s.device }}</td>
+                <td>{{ show(s.appVersion) }}</td>
+                <td>
+                  <span class="chip" [ngClass]="s.active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'">
+                    {{ s.active ? 'Active' : 'Ended' }}
+                  </span>
+                </td>
+              </tr>
+              <tr *ngIf="!sessionsLoading && !sessions.length">
+                <td colspan="10" class="text-center text-slate-400 py-10">No sessions to show.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="flex items-center gap-3 px-4 py-3 border-t border-slate-100 text-xs text-slate-600">
+          <span class="flex-1"></span>
+          <button type="button" class="btn-ghost" [disabled]="sessionPage === 0" (click)="loadSessions(sessionPage - 1)">Previous</button>
+          <span>Page {{ sessionPage + 1 }} of {{ sessionPageCount }}</span>
+          <button type="button" class="btn-ghost" [disabled]="sessionPage + 1 >= sessionPageCount" (click)="loadSessions(sessionPage + 1)">Next</button>
+        </div>
+      </div>
+    </ng-container>
+  </div>
+
+  <!-- ═════════════ DETAIL PANEL ═════════════ -->
+  <div *ngIf="selected" class="fixed inset-0 z-50 flex justify-end bg-black/40" (click)="closeDetail()">
+    <div class="bg-white w-full sm:max-w-2xl h-full overflow-y-auto shadow-2xl" (click)="$event.stopPropagation()">
+      <div class="sticky top-0 bg-white border-b border-slate-100 px-5 py-3 flex items-center gap-2">
+        <h2 class="font-bold text-slate-800 flex-1">Event #{{ selected.id }}</h2>
+        <span class="chip" [ngClass]="statusClass(selected.status)">{{ selected.status }}</span>
+        <button type="button" class="btn-ghost" (click)="closeDetail()">Close</button>
+      </div>
+
+      <div class="p-5 space-y-5 text-sm">
+        <p class="text-slate-800 font-medium">{{ selected.description }}</p>
+        <p *ngIf="selected.failureReason" class="text-red-600">Reason: {{ selected.failureReason }}</p>
+        <p *ngIf="selected.comments" class="bg-slate-50 rounded-xl p-3 text-slate-700">
+          <span class="font-semibold">Comments:</span> {{ selected.comments }}
+        </p>
+
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
+          <div><dt class="dt">Time</dt><dd>{{ selected.occurredAt | date:'dd MMM yyyy, HH:mm:ss' }}</dd></div>
+          <div><dt class="dt">User</dt><dd>{{ who(selected) }} ({{ show(selected.actorUsername) }})</dd></div>
+          <div><dt class="dt">Role</dt><dd>{{ show(selected.actorRole) }}</dd></div>
+          <div><dt class="dt">Account type</dt><dd>{{ show(selected.actorType) }}</dd></div>
+          <div><dt class="dt">Module / action</dt><dd>{{ selected.module }} / {{ selected.action }}</dd></div>
+          <div><dt class="dt">Severity</dt><dd><span class="chip" [ngClass]="severityClass(selected.severity)">{{ selected.severity }}</span></dd></div>
+          <div><dt class="dt">IP address</dt><dd>{{ show(selected.ip) }}</dd></div>
+          <div><dt class="dt">Request</dt><dd>{{ show(selected.route) }}</dd></div>
+          <div class="col-span-2"><dt class="dt">Device</dt><dd class="break-all">{{ show(selected.userAgent) }}</dd></div>
+          <div class="col-span-2"><dt class="dt">Request id</dt><dd class="break-all">{{ show(selected.requestId) }}</dd></div>
+        </dl>
+
+        <div *ngIf="selected.entityType">
+          <h3 class="font-bold text-slate-700 mb-1">Record</h3>
+          <div class="flex items-center gap-2">
+            <span>{{ entityText(selected) }}</span>
+            <button type="button" class="btn-ghost" (click)="showHistory(selected.entityType, selected.entityId)">View history of this record</button>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="font-bold text-slate-700 mb-2">What changed</h3>
+          <p *ngIf="detailLoading" class="text-slate-400">Loading…</p>
+          <p *ngIf="!detailLoading && !selected.changes?.length" class="text-slate-400">No field-level changes were recorded for this event.</p>
+
+          <div *ngFor="let change of selected.changes" class="border border-slate-200 rounded-xl mb-3 overflow-hidden">
+            <div class="bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 flex gap-2">
+              <span>{{ change.entityType }} #{{ change.entityId }}</span>
+              <span class="chip bg-slate-200 text-slate-700">{{ change.changeType }}</span>
+            </div>
+            <table class="w-full text-xs">
+              <thead><tr class="text-left text-slate-500"><th class="p-2">Field</th><th class="p-2">Before</th><th class="p-2">After</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let f of change.fields" class="border-t border-slate-100">
+                  <td class="p-2 font-semibold text-slate-700">{{ f.field }}<span *ngIf="f.masked" class="text-[10px] text-slate-400"> (hidden)</span></td>
+                  <td class="p-2 break-all" [class.diff-old]="changed(f.old, f.new)">{{ show(f.old) }}</td>
+                  <td class="p-2 break-all" [class.diff-new]="changed(f.old, f.new)">{{ show(f.new) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Record history -->
+        <div *ngIf="history">
+          <h3 class="font-bold text-slate-700 mb-2">History of {{ historyTitle }}</h3>
+          <p *ngIf="historyLoading" class="text-slate-400">Loading…</p>
+          <p *ngIf="!historyLoading && !history.length" class="text-slate-400">Nothing recorded for this record.</p>
+          <ol class="border-l-2 border-slate-200 ml-2 space-y-3">
+            <li *ngFor="let h of history" class="pl-4 relative">
+              <span class="absolute -left-[7px] top-1.5 w-3 h-3 rounded-full bg-emerald-400"></span>
+              <div class="text-xs text-slate-400">{{ h.occurredAt | date:'dd MMM yyyy, HH:mm:ss' }} · {{ who(h) }}</div>
+              <div class="text-slate-800">{{ h.description }}</div>
+              <div *ngFor="let c of h.changes" class="text-xs text-slate-500">
+                <span *ngFor="let f of c.fields">{{ f.field }}: {{ show(f.old) }} → {{ show(f.new) }}; </span>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</ion-content>

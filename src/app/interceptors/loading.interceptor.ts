@@ -9,6 +9,10 @@ export class LoadingInterceptor implements HttpInterceptor {
   constructor(private loadingService: LoadingService) {}
 
   intercept(req: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
+    // Chat refreshes itself in the background; the full-screen loader would flash on every message.
+    if (req.url.includes('/api/chat/')) {
+      return next.handle(req);
+    }
     this.loadingService.show();
     return next.handle(req).pipe(finalize(() => this.loadingService.hide()));
   }

@@ -166,6 +166,12 @@ const routes: Routes = [
     canActivate: [AuthGuard]
   },
   {
+    path: 'audit-logs',
+    loadComponent: () => import('./audit-logs/audit-logs.page').then(m => m.AuditLogsPage),
+    canActivate: [AuthGuard, AclGuard],
+    data: { feature: 'AUDIT_LOGS' }
+  },
+  {
     path: 'hr-admin-approval',
     loadComponent: () => import('./hr-admin-approval/hr-admin-approval.page').then(m => m.HrAdminApprovalPage),
     canActivate: [AuthGuard]
@@ -240,6 +246,16 @@ const routes: Routes = [
     path: 'offers-news',
     loadComponent: () => import('./offers-news/offers-news.page').then(m => m.OffersNewsPage),
     canActivate: [AuthGuard]
+  },
+  {
+    path: 'chat',
+    loadComponent: () => import('./chat/chat.page').then(m => m.ChatPage),
+    canActivate: [AuthGuard]
+  },
+  {
+    path: 'chat/admin',
+    loadComponent: () => import('./chat/chat-admin.page').then(m => m.ChatAdminPage),
+    canActivate: [AdminGuard]
   },
   {
     path: '**',

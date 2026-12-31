@@ -12,6 +12,7 @@ import { SidebarPage } from './sidebar/sidebar.page';
 import { AclDirective } from './acl/acl.directive';
 import { LogoLoaderComponent } from './shared/logo-loader/logo-loader.component';
 import { LoadingInterceptor } from './interceptors/loading.interceptor';
+import { AuthInterceptor } from './interceptors/auth.interceptor';
 
 // ⬇️ NEW COMPONENT
 // import { LogoutComponent } from './logout/logout.component';
@@ -36,6 +37,7 @@ import { LoadingInterceptor } from './interceptors/loading.interceptor';
   ],
   providers: [
     { provide: RouteReuseStrategy, useClass: IonicRouteStrategy },
+    { provide: HTTP_INTERCEPTORS, useClass: AuthInterceptor, multi: true },
     { provide: HTTP_INTERCEPTORS, useClass: LoadingInterceptor, multi: true },
   ],
   bootstrap: [AppComponent],

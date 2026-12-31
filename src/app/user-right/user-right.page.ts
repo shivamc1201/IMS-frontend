@@ -236,6 +236,7 @@ export class UserRightPage implements OnInit {
         color: 'slate',
         modules: [
           { featureKey: 'USER_RIGHTS', displayName: 'User Rights', icon: 'key-outline', category: 'Administration', access: 'NONE' },
+          { featureKey: 'AUDIT_LOGS', displayName: 'Audit Logs', icon: 'document-text-outline', category: 'Administration', access: 'NONE' },
         ]
       },
     ];
