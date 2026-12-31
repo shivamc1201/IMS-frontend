@@ -2,6 +2,7 @@ import { Component, EventEmitter, HostListener, Input, Output } from '@angular/c
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { Auth } from './services/auth';
+import { ChatService } from './services/chat.service';
 import { MenuController, Platform } from '@ionic/angular';
 import { DistributorProfileService } from './services/distributor-profile.service';
 import { ContentService } from './services/content.service';
@@ -80,7 +81,8 @@ export class AppComponent {
     private menuController: MenuController,
     private platform: Platform,
     private distributorProfileService: DistributorProfileService,
-    private contentService: ContentService
+    private contentService: ContentService,
+    private chat: ChatService
   ) {
 
     // 📱 Native-only setup (status bar base config + hardware back button)
@@ -96,6 +98,13 @@ export class AppComponent {
       .pipe(filter(event => event instanceof NavigationEnd))
       .subscribe((event: NavigationEnd) => {
         this.updateAuthPageState(event.urlAfterRedirects);
+
+        // Live chat runs on every signed-in page, so the sidebar can count unread messages.
+        if (this.isAuthPage) {
+          this.chat.stop();
+        } else {
+          this.chat.start();
+        }
 
         // Only load user data when sidebar is allowed
         if (!this.isAuthPage) {

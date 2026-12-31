@@ -248,6 +248,16 @@ const routes: Routes = [
     canActivate: [AuthGuard]
   },
   {
+    path: 'chat',
+    loadComponent: () => import('./chat/chat.page').then(m => m.ChatPage),
+    canActivate: [AuthGuard]
+  },
+  {
+    path: 'chat/admin',
+    loadComponent: () => import('./chat/chat-admin.page').then(m => m.ChatAdminPage),
+    canActivate: [AdminGuard]
+  },
+  {
     path: '**',
     loadChildren: () => import('./not-found/not-found.module').then(m => m.NotFoundPageModule)
   }

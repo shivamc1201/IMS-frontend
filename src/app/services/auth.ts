@@ -41,6 +41,8 @@ export interface LoginResponse {
   message: string;
   /** Access token (a short-lived JWT). Null for distributors, who have no login token. */
   token: string | null;
+  /** Sent to distributors only: opens chat and nothing else. */
+  chatToken?: string;
   /** Seconds the access token stays valid. */
   expiresIn?: number;
   /** Sent only to the Android app; browsers get the refresh token in an HttpOnly cookie. */
@@ -203,6 +205,11 @@ export class Auth {
             void this.tokens.saveRefreshToken(res.refreshToken);
           }
           localStorage.setItem('auth_session', res.token ? 'token' : 'none');
+          if (res.chatToken) {
+            localStorage.setItem('auth_chat_token', res.chatToken);
+          } else {
+            localStorage.removeItem('auth_chat_token');
+          }
           localStorage.setItem('auth_token_type', res.type);
           localStorage.setItem('auth_username', res.username);
           localStorage.setItem('auth_user_id', String(res.userId));

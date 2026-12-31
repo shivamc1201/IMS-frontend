@@ -1,0 +1,93 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar style="--background: #000000;">
+    <ion-buttons slot="start">
+      <ion-menu-button style="color: #ffffff;"></ion-menu-button>
+    </ion-buttons>
+    <ion-title class="text-white font-bold tracking-wide">
+      <span class="text-emerald-400">Chat</span> Admin View
+    </ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [scrollY]="false">
+  <div class="shell">
+    <div class="panel" [class.has-open]="active || tab === 'log'">
+
+      <aside class="list">
+        <div class="hero">
+          <div class="hero-row">
+            <h1>All conversations</h1>
+            <a class="admin-link" routerLink="/chat">Back to chat</a>
+          </div>
+        </div>
+        <div class="tools">
+          <div class="tabs">
+            <button type="button" [class.on]="tab === 'chats'" (click)="tab = 'chats'">Conversations</button>
+            <button type="button" [class.on]="tab === 'log'" (click)="showLog()">Access log</button>
+          </div>
+          <span class="sub">Read only. Every conversation you open is recorded.</span>
+        </div>
+        <p class="alert empty" *ngIf="error">{{ error }}</p>
+        <ul class="items">
+          <li *ngFor="let c of conversations">
+            <button type="button" class="item" [class.active]="c.id === active?.id" (click)="tab = 'chats'; open(c)">
+              <span class="avatar">{{ c.kind === 'CHANNEL' ? '#' : initials(c.name) }}</span>
+              <span class="who">
+                <span class="name">{{ c.name }}</span>
+                <span class="sub">{{ c.kind | titlecase }} · {{ c.members.length }} members</span>
+              </span>
+              <span class="meta" *ngIf="c.lastMessage">{{ time(c.lastMessage.createdAt) }}</span>
+            </button>
+          </li>
+        </ul>
+      </aside>
+
+      <section class="thread">
+        <ng-container *ngIf="tab === 'log'; else conversation">
+          <header class="head">
+            <button type="button" class="btn-ghost back" (click)="tab = 'chats'">Back</button>
+            <span class="name">Access log</span>
+          </header>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>When</th><th>Admin</th><th>Opened</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let a of log">
+                  <td>{{ a.at | date: 'd MMM y, h:mm a' }}</td>
+                  <td>{{ a.admin }}</td>
+                  <td>{{ a.conversation ?? 'List of conversations' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </ng-container>
+
+        <ng-template #conversation>
+          <div class="empty" *ngIf="!active">Select a conversation.</div>
+          <ng-container *ngIf="active">
+            <header class="head">
+              <button type="button" class="btn-ghost back" (click)="open(null)">Back</button>
+              <span class="name">{{ active.name }}</span>
+            </header>
+            <div class="scroll">
+              <button type="button" class="btn-ghost" *ngIf="hasEarlier" (click)="earlier()">Load earlier messages</button>
+              <div class="msg" *ngFor="let m of messages">
+                <span class="sender">{{ m.senderName }}</span>
+                <div class="line">
+                  <div class="bubble">
+                    <button type="button" class="file" *ngIf="m.file as f" (click)="download(m)">
+                      <ion-icon name="document-attach-outline"></ion-icon><span>{{ f.name }}</span>
+                    </button>
+                    <div class="text" *ngIf="m.body">{{ m.body }}</div>
+                    <div class="old" *ngFor="let v of m.versions">Before edit ({{ v.replacedAt | date: 'd MMM, h:mm a' }}): {{ v.body }}</div>
+                    <div class="stamp">{{ m.editedAt ? 'edited · ' : '' }}{{ m.createdAt | date: 'd MMM y, h:mm a' }}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </ng-container>
+        </ng-template>
+      </section>
+    </div>
+  </div>
+</ion-content>

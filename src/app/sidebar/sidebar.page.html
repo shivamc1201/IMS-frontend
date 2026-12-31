@@ -33,6 +33,13 @@
           <ion-label>Dashboard</ion-label>
         </ion-item>
 
+        <!-- ===== CHAT (everyone who is signed in) ===== -->
+        <ion-item routerLink="/chat" routerLinkActive="active" (click)="onMenuItemClick()">
+          <ion-icon name="chatbubble-ellipses-outline" slot="start"></ion-icon>
+          <ion-label>Chat</ion-label>
+          <ion-badge slot="end" color="success" *ngIf="chat.unread()">{{ chat.unread() }}</ion-badge>
+        </ion-item>
+
         <!-- ===== ACCOUNTS (Desktop only, or for all screens if admin) ===== -->
         <ng-container *ngIf="isDesktop || isAdmin">
           <ion-accordion-group *appAcl="{ features: ['ACCOUNTS_MASTER', 'ACCOUNTS_PAYMENT_REQUESTS', 'ACCOUNTS_PI_UPDATE'] }">
