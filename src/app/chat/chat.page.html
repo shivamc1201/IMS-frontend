@@ -1,0 +1,164 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar style="--background: #000000;">
+    <ion-buttons slot="start">
+      <ion-menu-button style="color: #ffffff;"></ion-menu-button>
+    </ion-buttons>
+    <ion-title class="text-white font-bold tracking-wide">
+      <span class="text-emerald-400">Team</span> Chat
+    </ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [scrollY]="false">
+  <div class="shell">
+    <div class="panel" [class.has-open]="active">
+
+      <aside class="list">
+        <div class="hero">
+          <div class="hero-row">
+            <h1>Messages</h1>
+            <a *ngIf="chat.me()?.canReadAll" class="admin-link" routerLink="/chat/admin">Admin view</a>
+          </div>
+        </div>
+
+        <div class="tools">
+          <div class="row-buttons">
+            <button type="button" class="btn grow" (click)="openDialog('DIRECT')">New chat</button>
+            <button type="button" class="btn-ghost" (click)="openDialog('GROUP')">New group</button>
+            <button type="button" class="btn-ghost" *ngIf="chat.me()?.canCreateChannels" (click)="openDialog('CHANNEL')">New channel</button>
+          </div>
+          <input class="field" type="search" placeholder="Search chats" aria-label="Search chats" [(ngModel)]="search" />
+          <div class="tabs">
+            <button type="button" *ngFor="let t of tabs" [class.on]="tab === t.id" (click)="tab = t.id">{{ t.label }}</button>
+          </div>
+        </div>
+
+        <div class="empty" *ngIf="chat.error()">
+          <p>{{ chat.error() }}</p>
+          <button type="button" class="btn-ghost" (click)="chat.reload()">Try again</button>
+        </div>
+        <ul class="items">
+          <li class="empty" *ngIf="!chat.error() && chat.loaded() && !list.length">No conversations</li>
+          <li *ngFor="let c of list">
+            <button type="button" class="item" [class.active]="c.id === chat.openId()" (click)="show(c.id)">
+              <span class="avatar">{{ c.kind === 'CHANNEL' ? '#' : initials(c.name) }}</span>
+              <span class="who">
+                <span class="name">{{ c.name }}</span>
+                <span class="sub">{{ preview(c) }}</span>
+              </span>
+              <span class="meta">
+                <span *ngIf="c.lastMessage">{{ time(c.lastMessage.createdAt) }}</span>
+                <span class="badge" *ngIf="c.unread">{{ c.unread }}</span>
+              </span>
+            </button>
+          </li>
+        </ul>
+      </aside>
+
+      <section class="thread">
+        <div class="empty" *ngIf="!active">Pick a chat on the left, or start a new one.</div>
+
+        <ng-container *ngIf="active as c">
+          <header class="head">
+            <button type="button" class="btn-ghost back" (click)="show(null)">Back</button>
+            <span class="avatar">{{ c.kind === 'CHANNEL' ? '#' : initials(c.name) }}</span>
+            <span class="who">
+              <span class="name">{{ c.name }}</span>
+              <span class="sub">{{ c.kind === 'DIRECT' ? 'Direct message' : c.members.length + ' members' }}</span>
+            </span>
+            <button type="button" class="btn-ghost" *ngIf="c.kind !== 'DIRECT'" (click)="openDialog('members')">Members</button>
+            <button type="button" class="btn-ghost" *ngIf="canAdd" (click)="openDialog('add')">Add</button>
+          </header>
+          <p class="notice">Your organisation's admin can view messages.</p>
+
+          <div class="scroll">
+            <button type="button" class="btn-ghost" *ngIf="hasEarlier" (click)="earlier()">Load earlier messages</button>
+            <div class="msg" *ngFor="let m of thread" [class.mine]="m.senderId === chat.me()?.userId">
+              <span class="sender" *ngIf="c.kind !== 'DIRECT' && m.senderId !== chat.me()?.userId">{{ m.senderName }}</span>
+              <div class="line">
+                <div class="bubble" [class.editing]="editing?.id === m.id">
+                  <button type="button" class="file" *ngIf="m.file as f" (click)="download(m)">
+                    <ion-icon name="document-attach-outline"></ion-icon>
+                    <span>{{ f.name }} ({{ f.size / 1024 | number: '1.0-0' }} KB)</span>
+                  </button>
+                  <div class="text" *ngIf="m.body">{{ m.body }}</div>
+                  <div class="stamp">{{ m.editedAt ? 'edited · ' : '' }}{{ time(m.createdAt) }}</div>
+                </div>
+                <button type="button" class="edit" *ngIf="m.senderId === chat.me()?.userId" (click)="startEdit(m)" aria-label="Edit message" title="Edit">
+                  <ion-icon name="create-outline"></ion-icon>
+                </button>
+              </div>
+            </div>
+            <div #end></div>
+          </div>
+
+          <form class="composer" (ngSubmit)="submit()">
+            <div class="hint" *ngIf="editing">
+              <span class="grow">Editing message</span>
+              <button type="button" class="btn-ghost" (click)="cancelEdit()">Cancel</button>
+            </div>
+            <div class="hint" *ngIf="attachment">
+              <span class="grow">📎 {{ attachment.name }}</span>
+              <button type="button" class="btn-ghost" (click)="attachment = null">Remove</button>
+            </div>
+            <div class="composer-row">
+              <input #picker type="file" hidden [accept]="fileTypes" (change)="choose(picker)" />
+              <button type="button" class="icon" *ngIf="!editing" (click)="picker.click()" aria-label="Attach a file" title="Attach a file">
+                <ion-icon name="attach-outline"></ion-icon>
+              </button>
+              <input class="field" name="draft" autocomplete="off" maxlength="4000" placeholder="Type a message…" aria-label="Message"
+                     [(ngModel)]="draft" (keydown.escape)="cancelEdit()" />
+              <button type="submit" class="icon send" [disabled]="sending || (!draft.trim() && !attachment)" [attr.aria-label]="editing ? 'Save' : 'Send'">
+                <ion-icon name="send"></ion-icon>
+              </button>
+            </div>
+          </form>
+        </ng-container>
+      </section>
+    </div>
+  </div>
+
+  <div class="overlay" *ngIf="dialog" (click)="dialog = null">
+    <div class="dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <h2>{{ dialogTitle }}</h2>
+
+      <ng-container *ngIf="dialog !== 'members'; else memberList">
+        <input class="field" *ngIf="dialog === 'GROUP' || dialog === 'CHANNEL'" maxlength="100" placeholder="Name" aria-label="Name" [(ngModel)]="groupName" />
+        <input class="field" type="search" placeholder="Search people" aria-label="Search people" [(ngModel)]="personSearch" />
+        <ul>
+          <li class="empty" *ngIf="!people && !dialogError">Loading…</li>
+          <li class="empty" *ngIf="people && !shownPeople.length">No one found.</li>
+          <li *ngFor="let p of shownPeople">
+            <button type="button" class="pick" *ngIf="dialog === 'DIRECT'; else checkbox" [disabled]="saving" (click)="confirm(p.userId)">
+              <span class="who"><span class="name">{{ p.name }}</span><span class="sub">{{ p.label }}</span></span>
+            </button>
+            <ng-template #checkbox>
+              <label class="pick">
+                <input type="checkbox" [checked]="picked.has(p.userId)" (change)="toggle(p.userId)" />
+                <span class="who"><span class="name">{{ p.name }}</span><span class="sub">{{ p.label }}</span></span>
+              </label>
+            </ng-template>
+          </li>
+        </ul>
+        <p class="alert" role="alert" *ngIf="dialogError">{{ dialogError }}</p>
+        <div class="dialog-foot">
+          <button type="button" class="btn-ghost" (click)="dialog = null">Cancel</button>
+          <button type="button" class="btn" *ngIf="dialog !== 'DIRECT'" [disabled]="saving" (click)="confirm()">{{ dialog === 'add' ? 'Add' : 'Create' }}</button>
+        </div>
+      </ng-container>
+
+      <ng-template #memberList>
+        <ul>
+          <li class="pick" *ngFor="let m of active?.members">
+            <span class="grow">{{ m.name }}{{ m.userId === chat.me()?.userId ? ' (you)' : '' }}</span>
+            <button type="button" class="btn-ghost" *ngIf="active?.canManage && m.userId !== chat.me()?.userId" (click)="remove(m.userId)">Remove</button>
+          </li>
+        </ul>
+        <div class="dialog-foot">
+          <button type="button" class="btn-ghost" (click)="remove(chat.me()!.userId)">Leave {{ active?.kind === 'GROUP' ? 'group' : 'channel' }}</button>
+          <button type="button" class="btn" (click)="dialog = null">Close</button>
+        </div>
+      </ng-template>
+    </div>
+  </div>
+</ion-content>

@@ -10,6 +10,7 @@ import { AclDirective } from '../acl/acl.directive';
 import { LogoutComponent } from '../logout/logout.component';
 import { Capacitor } from '@capacitor/core';
 import { HapticService } from '../services/haptic.service';
+import { ChatService } from '../services/chat.service';
 import { DistributorProfileService } from '../services/distributor-profile.service';
 import { SalesHierarchyService } from '../services/sales-hierarchy.service';
 
@@ -64,6 +65,7 @@ export class SidebarPage implements OnInit, OnDestroy {
   private static readonly MOBILE_BREAKPOINT = 768;
 
   private haptic = inject(HapticService);
+  readonly chat = inject(ChatService);
 
   constructor(
     private auth: Auth,
